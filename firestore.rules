@@ -1,0 +1,80 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation for Megaplex Card
+    function isValidCard(data) {
+      return data != null
+        && data.tenVatTu is string && data.tenVatTu.size() > 0 && data.tenVatTu.size() <= 256
+        && data.sn is string && data.sn.size() > 0 && data.sn.size() <= 128
+        && (!('pn' in data) || (data.pn is string && data.pn.size() <= 128))
+        && (!('stt' in data) || (data.stt is string && data.stt.size() <= 32) || data.stt is number)
+        && (!('soPX' in data) || (data.soPX is string && data.soPX.size() <= 128))
+        && (!('ngay' in data) || (data.ngay is string && data.ngay.size() <= 64))
+        && (!('kho' in data) || (data.kho is string && data.kho.size() <= 128))
+        && (!('maKho' in data) || (data.maKho is string && data.maKho.size() <= 128))
+        && (!('noiDung' in data) || (data.noiDung is string && data.noiDung.size() <= 1000))
+        && (!('donViSuDung' in data) || (data.donViSuDung is string && data.donViSuDung.size() <= 256))
+        && (!('phieuXuatFiles' in data) || (data.phieuXuatFiles is string && data.phieuXuatFiles.size() <= 256))
+        && (!('ghiChu' in data) || (data.ghiChu is string && data.ghiChu.size() <= 500))
+        && (!('dongThietBi' in data) || (data.dongThietBi is string && data.dongThietBi.size() <= 64))
+        && (!('loaiCard' in data) || (data.loaiCard is string && data.loaiCard.size() <= 64))
+        && (!('trangThai' in data) || (data.trangThai is string && data.trangThai.size() <= 64))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    // Validation for User Profile
+    function isValidUserProfile(data, userId) {
+      return data != null
+        && data.uid == userId
+        && data.email is string && data.email.size() <= 128
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 128))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && (!('role' in data) || (data.role is string && data.role.size() <= 32));
+    }
+
+    // Health check test connection
+    match /test/{docId} {
+      allow read: if true;
+    }
+
+    // Megaplex Cards collection
+    match /cards/{cardId} {
+      allow get, list: if true;
+      allow create: if isValidId(cardId) && isValidCard(incoming());
+      allow update: if isValidId(cardId) && isValidCard(incoming());
+      allow delete: if isValidId(cardId);
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list: if false;
+      allow create, update: if isSignedIn() && request.auth.uid == userId && isValidUserProfile(incoming(), userId);
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "entities": {
+    "MegaplexCard": {
+      "title": "MegaplexCard",
+      "description": "Card vat tu thiet bi ghep kenh Megaplex MP2100 va MP4100",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "stt": { "type": "string", "maxLength": 32 },
+        "soPX": { "type": "string", "maxLength": 128 },
+        "ngay": { "type": "string", "maxLength": 64 },
+        "tenVatTu": { "type": "string", "maxLength": 256 },
+        "kho": { "type": "string", "maxLength": 128 },
+        "maKho": { "type": "string", "maxLength": 128 },
+        "pn": { "type": "string", "maxLength": 128 },
+        "sn": { "type": "string", "maxLength": 128 },
+        "noiDung": { "type": "string", "maxLength": 1000 },
+        "donViSuDung": { "type": "string", "maxLength": 256 },
+        "phieuXuatFiles": { "type": "string", "maxLength": 256 },
+        "ghiChu": { "type": "string", "maxLength": 500 },
+        "dongThietBi": { "type": "string", "maxLength": 64 },
+        "loaiCard": { "type": "string", "maxLength": 64 },
+        "trangThai": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["tenVatTu", "sn"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Thong tin nguoi dung he thong",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "role": { "type": "string", "maxLength": 32 },
+        "lastActive": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "email"]
+    }
+  },
+  "firestore": {
+    "/cards/{cardId}": {
+      "schema": { "$ref": "MegaplexCard" },
+      "description": "Danh muc toan bo cac card vat tu Megaplex MP2100/MP4100"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Ho so thong tin va quyen han nguoi dung"
+    }
+  }
+}

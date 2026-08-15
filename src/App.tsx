@@ -2,6 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { MegaplexCard, FilterState, ViewMode } from './types';
 import { RAW_SHEET_DATA, SHEET_URL } from './data/initialData';
 import { fetchLiveSheetData } from './services/sheetService';
+import { 
+  subscribeCards, 
+  saveCardToFirestore, 
+  deleteCardFromFirestore, 
+  seedInitialCardsToFirestore 
+} from './firebase/cardService';
 import { Header } from './components/Header';
 import { StatsOverview } from './components/StatsOverview';
 import { FilterBar } from './components/FilterBar';
@@ -76,7 +82,34 @@ export default function App() {
     }, 3500);
   };
 
-  // Save to localStorage when cards change
+  // Subscribe to real-time updates from Firestore
+  useEffect(() => {
+    let isInitialFetch = true;
+    const unsubscribe = subscribeCards(
+      (firestoreCards) => {
+        if (firestoreCards && firestoreCards.length > 0) {
+          setCards(firestoreCards);
+        } else if (isInitialFetch) {
+          // Cloud database is empty; seed the initial dataset from the spreadsheet
+          seedInitialCardsToFirestore(RAW_SHEET_DATA)
+            .then((count) => {
+              showToast(`Đã đồng bộ khởi tạo ${count} card lên Firestore Cloud Database`, 'info');
+            })
+            .catch((err) => {
+              console.warn('Auto seed warning:', err);
+            });
+        }
+        isInitialFetch = false;
+      },
+      (error) => {
+        console.warn('Firestore subscription notice:', error);
+      }
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // Save to localStorage when cards change as fallback
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
@@ -95,7 +128,15 @@ export default function App() {
         const now = new Date();
         setLastSyncTime(now);
         localStorage.setItem(SYNC_TIME_KEY, now.toISOString());
-        showToast(`Đã đồng bộ thành công ${fetchedCards.length} card từ Google Sheets!`, 'success');
+        
+        // Push newly synced records to Firestore
+        try {
+          await seedInitialCardsToFirestore(fetchedCards);
+        } catch (dbErr) {
+          console.warn('Could not sync to cloud database', dbErr);
+        }
+
+        showToast(`Đã đồng bộ thành công ${fetchedCards.length} card từ Google Sheets lên Cloud!`, 'success');
       } else {
         showToast('Không có dữ liệu mới hoặc không thể kết nối tới Sheet', 'info');
       }
@@ -120,37 +161,53 @@ export default function App() {
   };
 
   // Save Card (Create or Update)
-  const handleSaveCard = (savedCard: MegaplexCard) => {
+  const handleSaveCard = async (savedCard: MegaplexCard) => {
+    // 1. Optimistic local update
     setCards(prev => {
       const index = prev.findIndex(c => c.id === savedCard.id);
       if (index >= 0) {
         const updated = [...prev];
         updated[index] = savedCard;
-        showToast(`Đã cập nhật thông tin card ${savedCard.tenVatTu}`, 'success');
         return updated;
       } else {
-        showToast(`Đã thêm mới card ${savedCard.tenVatTu}`, 'success');
         return [savedCard, ...prev];
       }
     });
 
-    // Update selected card if currently open in detail modal
     if (selectedCard && selectedCard.id === savedCard.id) {
       setSelectedCard(savedCard);
+    }
+
+    // 2. Cloud Firestore persistence
+    try {
+      await saveCardToFirestore(savedCard);
+      showToast(`Đã lưu "${savedCard.tenVatTu}" thành công lên Cloud Firestore!`, 'success');
+    } catch (error) {
+      console.error('Error saving to cloud:', error);
+      showToast(`Đã lưu cục bộ ("${savedCard.tenVatTu}"). Đang chờ đồng bộ Cloud.`, 'info');
     }
   };
 
   // Delete Card
-  const handleDeleteCard = (cardId: string) => {
+  const handleDeleteCard = async (cardId: string) => {
     const target = cards.find(c => c.id === cardId);
     if (!target) return;
 
-    if (window.confirm(`Bạn có chắc chắn muốn xóa card "${target.tenVatTu}" (S/N: ${target.sn}) khỏi danh sách?`)) {
+    if (window.confirm(`Bạn có chắc chắn muốn xóa card "${target.tenVatTu}" (S/N: ${target.sn}) khỏi cơ sở dữ liệu?`)) {
+      // 1. Local update
       setCards(prev => prev.filter(c => c.id !== cardId));
       if (selectedCard?.id === cardId) {
         setSelectedCard(null);
       }
-      showToast(`Đã xóa card ${target.tenVatTu}`, 'info');
+
+      // 2. Cloud Firestore delete
+      try {
+        await deleteCardFromFirestore(cardId);
+        showToast(`Đã xóa card ${target.tenVatTu} khỏi Cloud Firestore`, 'info');
+      } catch (error) {
+        console.error('Error deleting from cloud:', error);
+        showToast(`Đã xóa khỏi bộ nhớ đệm`, 'info');
+      }
     }
   };
 
@@ -334,7 +391,7 @@ export default function App() {
               Hệ Thống Thống Kê Card Ghép Kênh Megaplex (MP2100/MP4100)
             </span>
             <span>•</span>
-            <span>Dữ liệu trực tiếp từ Google Sheet</span>
+            <span>Đồng bộ Firestore Cloud & Google Sheets</span>
           </div>
 
           <div className="flex items-center gap-4">
@@ -383,3 +440,4 @@ export default function App() {
     </div>
   );
 }
+
