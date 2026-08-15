@@ -1,0 +1,6 @@
+{
+  "name": "Quản Lý Card Megaplex MP2100/MP4100",
+  "description": "Hệ thống quản lý, theo dõi tình trạng sử dụng và điều chuyển card ghép kênh Megaplex MP2100 và MP4100.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
